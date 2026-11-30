@@ -36,6 +36,9 @@ pub struct App {
     pub daemon_up: String,
     pub current_model: String,
     pub warm_models: Vec<String>,
+    /// "Apple M2 Ultra, 192 GB RAM, 60 GPU cores" — from `darkbloom status`,
+    /// so the dashboard is correct on any Mac rather than assuming one.
+    pub hardware: String,
     // capacity
     pub load_usable_gb: f64,
     pub load_headroom_gb: f64,
@@ -82,6 +85,7 @@ impl Default for App {
             daemon_up: "—".into(),
             current_model: "—".into(),
             warm_models: vec![],
+            hardware: String::new(),
             load_usable_gb: 0.0,
             load_headroom_gb: 0.0,
             free_for_load_gb: 0.0,
@@ -228,7 +232,16 @@ pub fn drain(app: &mut App, rx: &Receiver<Msg>, ledger: &Option<db::Ledger>) -> 
                 apply_api_ok(app, sum, ledger);
             }
             Msg::Api(Err(e)) => app.last_error = Some(e),
-            Msg::StatusLines(l) => app.status_hint = l,
+            Msg::StatusLines(lines) => {
+                let mut rest = Vec::with_capacity(lines.len());
+                for l in lines {
+                    match l.strip_prefix("Hardware: ") {
+                        Some(hw) => app.hardware = hw.to_string(),
+                        None => rest.push(l),
+                    }
+                }
+                app.status_hint = rest;
+            }
         }
     }
     changed

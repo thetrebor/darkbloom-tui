@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
 description = "btop-style terminal dashboard for a Darkbloom inference provider"
+license = "MIT"
+repository = "https://github.com/thetrebor/darkbloom-tui"
+keywords = ["darkbloom", "tui", "ratatui", "monitoring", "mlx"]
+categories = ["command-line-utilities"]
+readme = "README.md"
 
 [dependencies]
 ratatui = "0.29"

@@ -396,7 +396,8 @@ pub fn status_lines() -> Option<Vec<String>> {
         .lines()
         .filter(|l| {
             let t = l.trim_start();
-            t.starts_with("Serving:")
+            t.starts_with("Hardware:")
+                || t.starts_with("Serving:")
                 || t.starts_with("Autopilot")
                 || t.starts_with("Schedule:")
                 || t.starts_with("Traffic:")

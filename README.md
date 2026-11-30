@@ -4,14 +4,19 @@ A btop-style terminal dashboard for a Darkbloom inference provider. Replaces the
 `console.darkbloom.dev` Machines tab with ~16 MB of RSS instead of a browser tab.
 
 ```
-darkbloom  ● online │ ▸ idle │ gemma-4-26b-qat-4bit  gpu 53°C  bal $3.78  today $0.0317
-┌ MACHINE ──────────┐┌ MEMORY ────────────┐┌ TRAFFIC ───────────┐┌ EARNINGS ──────────┐
-│     chip Apple M2 ││load  68.2 GB usable││ requests 5191     ││today $0.0317       │
-│   memory 192 GB   ││██████████··········││  out tok 667.0k   ││   7 days $0.069    │
-└───────────────────┘└────────────────────┘└───────────────────┘└────────────────────┘
-┌ RATE — usd/hour · 30 min buckets · last 12h ( peak $0.018/h · now $0.001/h ) ───
-┌ JOB FEED ─────────────────────────────────────────────────── 1001 jobs ──────────
-│10:50:47  gemma-4-26b-qat-4bit    123   4  0.00001  inference│
+ darkbloom  ● online │ ▸ idle │ gemma-4-26b-qat-4bit  gpu 62°C  bal $12.40  today $1.2840
+┌ MACHINE ─────────────────┐┌ MEMORY ──────────────────┐┌ TRAFFIC ───────── since start ┐┌ EARNINGS ───────────── 1.2k rows ┐
+│     chip Apple M4 Max    ││load  58.3 GB usable      ││ requests 5208                 ││today $1.2840                     │
+│   memory 128 GB          ││██████████··············  ││  out tok 667.0k               ││   7 days $8.910                   │
+│     warm 3 models        ││   active 46.7 GB         ││   in tok 4.57M                ││  30 days $21.480                  │
+│  qwen3.6-35b-a3b, gemma… ││    cache 1.1 GB          ││   cached 1.21M                ││   ledger $24.31 / 1.2k jobs       │
+└──────────────────────────┘└──────────────────────────┘└───────────────────────────────┘└───────────────────────────────────┘
+┌ RATE — usd/hour · 30 min buckets · last 12h ( peak $0.480/h · now $0.120/h ) ──────────────────────
+┌ JOB FEED ───────────────────────────────────────────────────────────────────── 1.2k jobs ┐
+│ time      model                        tok in     tok out    usd         kind      │
+│ 14:22:41  gemma-4-26b-qat-4bit         123        4          0.00001     inference │
+└──────────────────────────────────────────────────────────────────────────────────┘
+ updated 14:23:02 (0s) │ Traffic: eligible for coordinator work  │ q quit  ? help
 ```
 
 ## Install
@@ -22,8 +27,12 @@ cargo build --release
 ln -sf "$PWD/target/release/darkbloom-tui" ~/.local/bin/darkbloom-tui
 ```
 
-Requires Rust ≥ 1.88 (the ratatui dependency tree needs `icu` crates that
+Requires Rust ≥ 1.88 (the ratatui dependency tree pulls `icu` crates that
 declare 1.88). `rustup update stable` if yours is older.
+
+Nothing is configured through this repo: it reads the provider's own state under
+`~/.darkbloom/` (or `$HOME/.darkbloom`), so it works as-is for any enrolled
+provider machine.
 
 ## Keys
 
@@ -64,14 +73,33 @@ in SQL:
 - `all-time (ledger)` — sum of every row ever seen
 - rate graph — 24 buckets of 30 minutes over the last 12 h
 
-The tile labelled **all-time** is the API's own `total_micro_usd` (30.75 in the
-screenshot above, from 330 483 jobs); **ledger** is what this machine has
-recorded locally. They differ until the ledger has been running a while, which
-is expected and is why both are shown.
+The tile labelled **all-time** is the API's own `total_micro_usd` for every job
+the account has ever served; **ledger** is what this machine has recorded
+locally. They differ until the ledger has been running a while, which is
+expected and is why both are shown.
 
 Constraints, deliberately: `synchronous=NORMAL`, no WAL (a per-transaction
 journal rewrite was writing 4 MB per merge for no benefit), and the whole merge
 runs inside one `BEGIN IMMEDIATE`/`COMMIT`. Zero idle CPU, ~16 MB RSS.
+
+## Notes on the provider API
+
+Three behaviours worth knowing before extending this, all verified against the
+live endpoint:
+
+1. **`limit` only.** `limit` is honoured, capped at 1000. `offset`, `before_id`,
+   `cursor`, `page`, `max_id` and `since` are all silently ignored — they return
+   the same newest page. Requesting `limit=5000` yields 1000 rows whose oldest
+   timestamp is ~2 days back.
+2. **Provider tokens cannot read account endpoints.** `GET /v1/me/providers`
+   and `/v1/me/summary` return `403 forbidden — this endpoint requires an
+   interactive session; API keys are not accepted`. The bearer token in
+   `~/.darkbloom/auth_token` is scoped to `/v1/provider/*`, so anything
+   account-wide needs a browser session.
+3. **The local `/metrics` endpoint under-reports.** It is reachable on
+   `127.0.0.1:8000/metrics` with the `dk-local-…` key from
+   `~/.darkbloom/local.json`, but `mlx_server_requests_total` and the token
+   counters read 0. Authoritative counters live in `daemon-state.json`.
 
 ## Known limits
 

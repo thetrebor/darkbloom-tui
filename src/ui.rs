@@ -246,16 +246,11 @@ fn draw_tiles(f: &mut Frame, area: Rect, app: &App) {
         .split(area);
 
     // ── machine ──
+    let chip = parse_chip(&app.hardware);
     let mut machine = vec![
-        kv("chip", "Apple M2 Ultra"),
-        kv(
-            "memory",
-            &format!("{:.0} GB", app.total_memory_gb),
-        ),
-        kv(
-            "warm",
-            &format!("{} models", app.warm_models.len()),
-        ),
+        kv("chip", &chip),
+        kv("memory", &format!("{:.0} GB", app.total_memory_gb)),
+        kv("warm", &format!("{} models", app.warm_models.len())),
     ];
     if !app.warm_models.is_empty() {
         machine.push(Line::from(Span::styled(
@@ -296,14 +291,8 @@ fn draw_tiles(f: &mut Frame, area: Rect, app: &App) {
         Line::from(Span::styled(bar, bar_style)),
         kv("active", &format!("{:.1} GB", app.active_gb)),
         kv("cache", &format!("{:.1} GB", app.cache_gb)),
-        kv(
-            "headroom",
-            &format!("{:.1} GB", app.load_headroom_gb),
-        ),
-        kv(
-            "free",
-            &format!("{:.1} GB", app.free_for_load_gb),
-        ),
+        kv("headroom", &format!("{:.1} GB", app.load_headroom_gb)),
+        kv("free", &format!("{:.1} GB", app.free_for_load_gb)),
     ];
     f.render_widget(Paragraph::new(load).block(tile("MEMORY", None)), cols[1]);
 
@@ -470,17 +459,32 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App, show_help: bool) {
         ])
     } else if show_help {
         Line::from(Span::styled(
-            " q quit   r refresh   ? help ",
+            " q quit   ? help ",
             Style::default().fg(ACCENT),
         ))
     } else {
         let stale = app.last_refresh.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-        Line::from(vec![
+        let mut spans = vec![
             Span::styled(" updated ", Style::default().fg(DIM)),
             Span::styled(now_hms(), Style::default().fg(Color::Gray)),
             Span::styled(format!(" ({stale}s) "), Style::default().fg(DIM)),
-            Span::styled("│ q quit  ? help ", Style::default().fg(DIM)),
-        ])
+            Span::styled("│ ", Style::default().fg(DIM)),
+        ];
+        // Posture prose from `darkbloom status`, budgeted to whatever fits.
+        let room = area.width as usize;
+        let mut used = 34usize;
+        for line in app.status_hint.iter() {
+            let piece = format!("{line}  ");
+            if used + piece.chars().count() > room {
+                break;
+            }
+            used += piece.chars().count();
+            spans.push(Span::styled(piece, Style::default().fg(DIM)));
+        }
+        if room > used + 22 {
+            spans.push(Span::styled("│ q quit  ? help ", Style::default().fg(DIM)));
+        }
+        Line::from(spans)
     };
     f.render_widget(Paragraph::new(msg), area);
 }
@@ -501,6 +505,20 @@ fn local_hms(utc: &str) -> String {
             .map(|s| s.chars().take(8).collect())
             .unwrap_or_else(|| utc.chars().take(8).collect()),
     }
+}
+
+/// `darkbloom status` prints e.g. "Apple M2 Ultra, 192 GB RAM, 60 GPU cores";
+/// the tile only has room for the chip name.
+fn parse_chip(hardware: &str) -> String {
+    if hardware.is_empty() {
+        return "—".into();
+    }
+    hardware
+        .split(',')
+        .next()
+        .unwrap_or(hardware)
+        .trim()
+        .to_string()
 }
 
 fn kv(k: &str, v: &str) -> Line<'static> {
